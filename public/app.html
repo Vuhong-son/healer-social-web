@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — HEALER Social Studio</title>
+  <link rel="icon" type="image/x-icon" href="/HEALER_Icon.ico">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a href="/" class="brand">
+        <img src="/HEALER_Icon_256.png" alt="HEALER Logo">
+        <span>HEALER Social Studio</span>
+      </a>
+      <div id="userBar" style="display:flex; align-items:center; gap:12px;">
+        <a href="/privacy" style="font-size:13px;">Privacy</a>
+        <a href="/data-deletion" style="font-size:13px;">Data Deletion</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" style="padding-top:28px;">
+    <div id="alertBox"></div>
+
+    <!-- LOCALHOST QUICK CONFIG BOX (Hidden once configured) -->
+    <div id="localSetupBox" class="card" style="max-width:520px; margin:0 auto 20px; display:none; border-color:#f59e0b; background:#fffbeb;">
+      <h3 style="margin:0 0 8px; color:#92400e;">Quick Local Setup (Meta App Credentials)</h3>
+      <p style="font-size:13px; color:#78350f; margin:0 0 12px;">
+        Enter your Meta <b>App ID</b> and <b>App Secret</b> (from developers.facebook.com → App Settings → Basic) to activate the Facebook Login button immediately:
+      </p>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <input type="text" id="setupAppId" class="form-control" placeholder="Meta App ID (e.g. 123456789012345)">
+        <input type="password" id="setupAppSecret" class="form-control" placeholder="Meta App Secret">
+        <button type="button" id="btnSaveLocalSetup" class="btn btn-primary">Save &amp; Enable Facebook Login</button>
+      </div>
+    </div>
+
+    <!-- LOGIN VIEW -->
+    <div id="loginView" class="card" style="max-width:520px; margin:30px auto; text-align:center; display:none;">
+      <img src="/HEALER_Logo_3D.png" alt="HEALER Logo" style="width:74px; height:74px; border-radius:14px; margin-bottom:10px;">
+      <h2 style="margin:0 0 8px; color:var(--primary-dark);">Connect Your Facebook Pages</h2>
+      <p style="color:var(--muted); font-size:14px; margin-bottom:20px;">
+        Sign in with Facebook to authorize your Business Pages for publishing, page selection, and viewing post engagement.
+      </p>
+      <a href="/auth/facebook" class="btn btn-fb" style="width:100%; padding:12px 18px; font-size:15px;">Continue with Facebook</a>
+      <p style="font-size:12px; color:var(--muted); margin-top:14px;">
+        By continuing, you agree to our <a href="/terms">Terms of Service</a> and <a href="/privacy">Privacy Policy</a>.
+      </p>
+    </div>
+
+    <!-- WORKSPACE VIEW -->
+    <div id="workspaceView" style="display:none;">
+      <div style="display:grid; grid-template-columns: 1fr 1.2fr; gap:20px;">
+        <!-- LEFT: PAGE SELECTOR & COMPOSER -->
+        <div class="card">
+          <h3 style="margin-top:0;">1. Select Managed Page &amp; Publish Post</h3>
+          <div style="margin-bottom:14px;">
+            <label style="font-size:13px; font-weight:700; display:block; margin-bottom:6px;">Facebook Page:</label>
+            <select id="pageSelect"></select>
+          </div>
+          <div style="margin-bottom:14px;">
+            <label style="font-size:13px; font-weight:700; display:block; margin-bottom:6px;">Post Caption / Message:</label>
+            <textarea id="postMessage" rows="4" placeholder="Write an update for your Facebook Page audience..."></textarea>
+          </div>
+          <div style="margin-bottom:14px;">
+            <label style="font-size:13px; font-weight:700; display:block; margin-bottom:6px;">Optional Website Link (attached to feed post):</label>
+            <input type="url" id="postLink" class="form-control" placeholder="https://your-business-website.com">
+          </div>
+          <div style="margin-bottom:16px;">
+            <label style="font-size:13px; font-weight:700; display:block; margin-bottom:6px;">Optional Public Image URL (publishes as photo post):</label>
+            <input type="url" id="postImageUrl" class="form-control" placeholder="https://.../image.jpg">
+          </div>
+          <button type="button" id="btnPublish" class="btn btn-primary" style="width:100%; padding:12px;">Publish Now to Facebook Page</button>
+          <div id="publishResult" style="margin-top:14px;"></div>
+        </div>
+
+        <!-- RIGHT: PUBLISHED POSTS & ENGAGEMENT -->
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <h3 style="margin:0;">2. Recent Posts &amp; Engagement</h3>
+            <button type="button" id="btnRefreshPosts" class="btn btn-outline" style="padding:6px 12px; font-size:12.5px;">Refresh</button>
+          </div>
+          <div id="postsList" style="display:flex; flex-direction:column; gap:10px;">
+            <div style="color:var(--muted); font-size:13px;">Select a Facebook Page to view recent posts and engagement metrics.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function showAlert(type, msg) {
+      $('alertBox').innerHTML = `<div class="alert alert-${type}">${esc(msg)}</div>`;
+    }
+
+    const urlErr = new URLSearchParams(location.search).get('error');
+    if (urlErr) showAlert('err', urlErr);
+
+    async function loadPosts(pageId) {
+      if (!pageId) return;
+      $('postsList').innerHTML = '<div style="color:var(--muted); font-size:13px;">Loading posts & engagement...</div>';
+      try {
+        const res = await fetch('/api/fb/posts?pageId=' + encodeURIComponent(pageId));
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Unable to load posts');
+        if (!data.posts.length) {
+          $('postsList').innerHTML = '<div style="color:var(--muted); font-size:13px;">No posts found on this Page yet.</div>';
+          return;
+        }
+        $('postsList').innerHTML = data.posts.map(p => `
+          <div style="border:1px solid var(--border); border-radius:8px; padding:12px; background:#f8fafc;">
+            <div style="font-size:13.5px; margin-bottom:6px; white-space:pre-wrap;">${esc(p.message)}</div>
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--muted); flex-wrap:wrap; gap:8px;">
+              <span>Likes: <b>${p.likes}</b> · Comments: <b>${p.comments}</b> · Shares: <b>${p.shares}</b></span>
+              <a href="${esc(p.permalinkUrl)}" target="_blank" rel="noopener">View on Facebook ↗</a>
+            </div>
+          </div>
+        `).join('');
+      } catch (e) {
+        $('postsList').innerHTML = `<div class="alert alert-err">${esc(e.message)}</div>`;
+      }
+    }
+
+    async function init() {
+      const res = await fetch('/api/me');
+      const data = await res.json();
+      if (!data.configured) {
+        showAlert('warn', 'Meta App credentials (FB_APP_ID, FB_APP_SECRET) are not set yet. Enter them in the box below to enable Facebook Login.');
+        if (/^(127\.0\.0\.1|localhost)$/i.test(location.hostname)) {
+          $('localSetupBox').style.display = 'block';
+        }
+      } else {
+        $('localSetupBox').style.display = 'none';
+      }
+
+      $('btnSaveLocalSetup')?.addEventListener('click', async () => {
+        const appId = $('setupAppId').value.trim();
+        const appSecret = $('setupAppSecret').value.trim();
+        if (!appId || !appSecret) return alert('Please enter both App ID and App Secret.');
+        const r = await fetch('/api/setup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ appId, appSecret })
+        });
+        const j = await r.json();
+        if (!j.ok) return alert(j.error || 'Save failed');
+        location.href = '/app';
+      });
+      if (!data.authenticated) {
+        $('loginView').style.display = 'block';
+        $('workspaceView').style.display = 'none';
+        return;
+      }
+
+      $('loginView').style.display = 'none';
+      $('workspaceView').style.display = 'block';
+      $('userBar').innerHTML = `
+        <span style="font-size:13.5px; font-weight:700;">${esc(data.user.name)}</span>
+        <button type="button" id="btnLogout" class="btn btn-outline" style="padding:6px 12px; font-size:12.5px;">Log Out</button>
+      `;
+      $('btnLogout').addEventListener('click', async () => {
+        await fetch('/auth/logout', { method: 'POST' });
+        location.reload();
+      });
+
+      const select = $('pageSelect');
+      select.innerHTML = '';
+      if (!data.pages.length) {
+        select.innerHTML = '<option value="">No Facebook Pages authorized</option>';
+      } else {
+        data.pages.forEach(pg => {
+          const opt = document.createElement('option');
+          opt.value = pg.id;
+          opt.textContent = `${pg.name} (ID: ${pg.id} — ${pg.fanCount} followers)`;
+          select.appendChild(opt);
+        });
+        loadPosts(select.value);
+      }
+
+      select.addEventListener('change', () => loadPosts(select.value));
+      $('btnRefreshPosts').addEventListener('click', () => loadPosts(select.value));
+
+      $('btnPublish').addEventListener('click', async () => {
+        const pageId = select.value;
+        const message = $('postMessage').value.trim();
+        const link = $('postLink').value.trim();
+        const imageUrl = $('postImageUrl').value.trim();
+        if (!pageId) return alert('Please select a Facebook Page.');
+        if (!message && !imageUrl) return alert('Please enter a message or image URL.');
+        $('btnPublish').disabled = true;
+        $('publishResult').innerHTML = '<div style="font-size:13px; color:var(--muted);">Publishing to Facebook...</div>';
+        try {
+          const r = await fetch('/api/fb/publish', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pageId, message, link, imageUrl })
+          });
+          const j = await r.json();
+          if (!j.ok) throw new Error(j.error || 'Publish failed');
+          $('publishResult').innerHTML = `<div class="alert alert-ok">Published successfully! Post ID: <b>${esc(j.postId)}</b> — <a href="${esc(j.permalinkUrl)}" target="_blank" rel="noopener">Open Post on Facebook ↗</a></div>`;
+          $('postMessage').value = '';
+          $('postLink').value = '';
+          $('postImageUrl').value = '';
+          loadPosts(pageId);
+        } catch (err) {
+          $('publishResult').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
+        } finally {
+          $('btnPublish').disabled = false;
+        }
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>

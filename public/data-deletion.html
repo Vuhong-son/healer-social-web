@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>User Data Deletion — HEALER Social Studio</title>
+  <link rel="icon" type="image/x-icon" href="/HEALER_Icon.ico">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a href="/" class="brand"><img src="/HEALER_Icon_256.png" alt="HEALER Logo"><span>HEALER Social Studio</span></a>
+      <nav class="nav-links"><a href="/">Home</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/app" class="btn btn-primary">Dashboard</a></nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <article class="legal-box">
+      <h1>User Data Deletion Instructions</h1>
+      <div id="codeBox" style="display:none;" class="alert alert-ok"></div>
+      <p>HEALER Social Studio does not permanently store your Facebook password or personal posts. Session tokens are cleared automatically when you log out or disconnect our application.</p>
+
+      <h2>Option 1: Remove via Facebook Settings (Instant)</h2>
+      <ol>
+        <li>Open your Facebook account and go to <strong>Settings &amp; Privacy → Settings</strong>.</li>
+        <li>Navigate to <strong>Business Integrations</strong> (or <strong>Apps and Websites</strong>).</li>
+        <li>Find <strong>HEALER Social Studio</strong> and click <strong>Remove</strong>.</li>
+        <li>Facebook will notify our Data Deletion Callback endpoint (<code>{{BASE_URL}}/api/fb/data-deletion-callback</code>) and all active sessions tied to your Facebook User ID will be deleted immediately.</li>
+      </ol>
+
+      <h2>Option 2: Request Deletion by Email</h2>
+      <p>Send an email to <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a> with the subject <em>"Data Deletion Request — HEALER Social Studio"</em> and include your Facebook User ID or Page ID. We process all manual deletion requests within 48 hours.</p>
+    </article>
+  </main>
+
+  <script>
+    const code = new URLSearchParams(location.search).get('code');
+    if (code) {
+      const box = document.getElementById('codeBox');
+      box.style.display = 'block';
+      box.textContent = `Data deletion request confirmed. Confirmation Code: ${code}. All session data associated with your Facebook account has been removed.`;
+    }
+  </script>
+</body>
+</html>

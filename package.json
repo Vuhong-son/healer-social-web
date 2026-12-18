@@ -1,0 +1,13 @@
+{
+  "name": "healer-social-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HEALER Social Studio — Official Facebook Page Publishing & Analytics Platform",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
