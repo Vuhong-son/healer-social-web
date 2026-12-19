@@ -50,8 +50,24 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml'
 };
 
-// In-memory session store (maps sessionId -> { user, userAccessToken, pages, createdAt })
+// Session store persisted to /tmp so Render wake-ups don't drop active logins
+const os = require('node:os');
+const SESSION_FILE = path.join(os.tmpdir(), 'healer_social_sessions.json');
 const sessions = new Map();
+try {
+  if (fs.existsSync(SESSION_FILE)) {
+    const saved = JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8'));
+    if (saved && typeof saved === 'object') {
+      for (const [k, v] of Object.entries(saved)) sessions.set(k, v);
+    }
+  }
+} catch (_) {}
+
+function saveSessionsToDisk() {
+  try {
+    fs.writeFileSync(SESSION_FILE, JSON.stringify(Object.fromEntries(sessions)), 'utf8');
+  } catch (_) {}
+}
 
 function parseCookies(req) {
   const out = {};
@@ -272,6 +288,7 @@ const server = http.createServer(async (req, res) => {
         permissions,
         createdAt: Date.now()
       });
+      saveSessionsToDisk();
 
       setSessionCookie(res, sid);
       return redirect(res, '/app');
@@ -279,7 +296,10 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'POST' && p === '/auth/logout') {
       const cookies = parseCookies(req);
-      if (cookies.healer_sid) sessions.delete(cookies.healer_sid);
+      if (cookies.healer_sid) {
+        sessions.delete(cookies.healer_sid);
+        saveSessionsToDisk();
+      }
       clearSessionCookie(res);
       return sendJson(res, 200, { ok: true });
     }
@@ -319,8 +339,17 @@ const server = http.createServer(async (req, res) => {
       if (!page) return sendJson(res, 404, { ok: false, error: 'Page not found in your authorized list' });
 
       const url = `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(page.id)}/posts?fields=id,message,created_time,permalink_url,shares,likes.summary(true),comments.summary(true)&limit=10&access_token=${encodeURIComponent(page.access_token)}`;
-      const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
-      const json = await r.json();
+      let r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+      let json = await r.json();
+      if (!r.ok || json.error) {
+        const fbUrl = `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(page.id)}/published_posts?fields=id,message,created_time,permalink_url&limit=10&access_token=${encodeURIComponent(page.access_token)}`;
+        const r2 = await fetch(fbUrl, { signal: AbortSignal.timeout(15000) });
+        const json2 = await r2.json();
+        if (r2.ok && !json2.error) {
+          r = r2;
+          json = json2;
+        }
+      }
       if (!r.ok || json.error) {
         const permList = (sess.permissions || []).map(x => `${x.permission}:${x.status}`).join(', ');
         const taskList = (page.tasks || []).join(', ');
