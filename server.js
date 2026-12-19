@@ -251,9 +251,14 @@ const server = http.createServer(async (req, res) => {
       const meJson = await meRes.json();
 
       // Fetch managed Facebook Pages (pages_show_list)
-      const accRes = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/me/accounts?fields=id,name,category,fan_count,access_token,picture&limit=100&access_token=${encodeURIComponent(userAccessToken)}`);
+      const accRes = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/me/accounts?fields=id,name,category,fan_count,tasks,access_token,picture&limit=100&access_token=${encodeURIComponent(userAccessToken)}`);
       const accJson = await accRes.json();
       const pages = Array.isArray(accJson.data) ? accJson.data : [];
+
+      // Fetch granted permissions for diagnostics
+      const permRes = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/me/permissions?access_token=${encodeURIComponent(userAccessToken)}`);
+      const permJson = await permRes.json();
+      const permissions = Array.isArray(permJson.data) ? permJson.data : [];
 
       const sid = crypto.createHmac('sha256', SESSION_SECRET).update(`${Date.now()}-${Math.random()}`).digest('hex');
       sessions.set(sid, {
@@ -264,6 +269,7 @@ const server = http.createServer(async (req, res) => {
         },
         userAccessToken,
         pages,
+        permissions,
         createdAt: Date.now()
       });
 
@@ -292,11 +298,13 @@ const server = http.createServer(async (req, res) => {
         authenticated: true,
         configured: true,
         user: sess.user,
+        permissions: sess.permissions || [],
         pages: sess.pages.map(pg => ({
           id: pg.id,
           name: pg.name,
           category: pg.category || '',
           fanCount: Number(pg.fan_count) || 0,
+          tasks: pg.tasks || [],
           picture: pg?.picture?.data?.url || ''
         }))
       });
@@ -314,7 +322,10 @@ const server = http.createServer(async (req, res) => {
       const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
       const json = await r.json();
       if (!r.ok || json.error) {
-        return sendJson(res, 400, { ok: false, error: json?.error?.message || 'Failed to read page posts' });
+        const permList = (sess.permissions || []).map(x => `${x.permission}:${x.status}`).join(', ');
+        const taskList = (page.tasks || []).join(', ');
+        const msg = `${json?.error?.message || 'Failed to read page posts'} | [Perms: ${permList || 'none'}] | [PageTasks: ${taskList || 'none'}]`;
+        return sendJson(res, 400, { ok: false, error: msg });
       }
       const posts = (json.data || []).map(item => ({
         id: item.id,
