@@ -32,6 +32,7 @@ const RAW_BASE = cleanEnv(process.env.BASE_URL, 'BASE_URL') || cleanEnv(process.
 const BASE_URL = (/^https?:\/\//i.test(RAW_BASE) ? RAW_BASE : `http://127.0.0.1:${PORT}`).replace(/\/+$/, '');
 let FB_APP_ID = cleanEnv(process.env.FB_APP_ID, 'FB_APP_ID');
 let FB_APP_SECRET = cleanEnv(process.env.FB_APP_SECRET, 'FB_APP_SECRET');
+const FB_LOGIN_CONFIG_ID = cleanEnv(process.env.FB_LOGIN_CONFIG_ID, 'FB_LOGIN_CONFIG_ID');
 const COMPANY_NAME = cleanEnv(process.env.COMPANY_NAME, 'COMPANY_NAME') || 'HEALER Media';
 const CONTACT_EMAIL = cleanEnv(process.env.CONTACT_EMAIL, 'CONTACT_EMAIL') || 'support@healersocial.com';
 const SESSION_SECRET = (process.env.SESSION_SECRET || crypto.randomBytes(24).toString('hex')).trim();
@@ -216,7 +217,12 @@ const server = http.createServer(async (req, res) => {
         'pages_read_engagement',
         'pages_manage_posts'
       ].join(',');
-      const authUrl = `https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth?client_id=${encodeURIComponent(FB_APP_ID)}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${state}&scope=${encodeURIComponent(scopes)}&response_type=code`;
+      let authUrl = `https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth?client_id=${encodeURIComponent(FB_APP_ID)}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${state}&response_type=code&auth_type=rerequest`;
+      if (FB_LOGIN_CONFIG_ID) {
+        authUrl += `&config_id=${encodeURIComponent(FB_LOGIN_CONFIG_ID)}&override_default_response_type=true`;
+      } else {
+        authUrl += `&scope=${encodeURIComponent(scopes)}`;
+      }
       return redirect(res, authUrl);
     }
 
