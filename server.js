@@ -21,12 +21,19 @@ if (fs.existsSync(envPath)) {
   }
 }
 
+function cleanEnv(raw, key) {
+  let v = String(raw || '').trim();
+  if (key) v = v.replace(new RegExp(`^${key}\\s*=\\s*`, 'i'), '').trim();
+  return v.replace(/^["']|["']$/g, '').trim();
+}
+
 const PORT = Number(process.env.PORT) || 3080;
-const BASE_URL = (process.env.BASE_URL || `http://127.0.0.1:${PORT}`).replace(/\/+$/, '');
-let FB_APP_ID = (process.env.FB_APP_ID || '').trim();
-let FB_APP_SECRET = (process.env.FB_APP_SECRET || '').trim();
-const COMPANY_NAME = (process.env.COMPANY_NAME || 'HEALER Media').trim();
-const CONTACT_EMAIL = (process.env.CONTACT_EMAIL || 'support@healersocial.com').trim();
+const RAW_BASE = cleanEnv(process.env.BASE_URL, 'BASE_URL') || cleanEnv(process.env.RENDER_EXTERNAL_URL, 'RENDER_EXTERNAL_URL') || `http://127.0.0.1:${PORT}`;
+const BASE_URL = (/^https?:\/\//i.test(RAW_BASE) ? RAW_BASE : `http://127.0.0.1:${PORT}`).replace(/\/+$/, '');
+let FB_APP_ID = cleanEnv(process.env.FB_APP_ID, 'FB_APP_ID');
+let FB_APP_SECRET = cleanEnv(process.env.FB_APP_SECRET, 'FB_APP_SECRET');
+const COMPANY_NAME = cleanEnv(process.env.COMPANY_NAME, 'COMPANY_NAME') || 'HEALER Media';
+const CONTACT_EMAIL = cleanEnv(process.env.CONTACT_EMAIL, 'CONTACT_EMAIL') || 'support@healersocial.com';
 const SESSION_SECRET = (process.env.SESSION_SECRET || crypto.randomBytes(24).toString('hex')).trim();
 const GRAPH_VERSION = 'v19.0';
 
